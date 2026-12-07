@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: stg_job_skills
+    description: "One row per (job, skill keyword spelling) from the raw skills file. Several spellings can map to one skill_id, so (job_id, skill_id) is NOT unique here."
+    columns:
+      - name: job_id
+        data_tests: [not_null]
+      - name: skill_id
+        data_tests: [not_null]
+
+  - name: stg_job_postings
+    description: "One row per successful scrape. The same job_id repeats across scrapes, and ~6k rows have a NULL job_id (dropped in intermediate), so job_id is not tested for unique/not_null here."

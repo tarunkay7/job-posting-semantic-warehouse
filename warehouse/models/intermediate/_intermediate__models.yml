@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: int_job_postings_deduped
+    description: "One row per job_id: the most recent scrape. Rows with NULL job_id are dropped."
+    columns:
+      - name: job_id
+        data_tests: [unique, not_null]
+
+  - name: int_job_skills_deduped
+    description: "One row per (job_id, skill_id), with skill name and category from the skill_categories seed."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [job_id, skill_id]
+    columns:
+      - name: job_id
+        data_tests: [not_null]
+      - name: skill_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('skill_categories')
+                field: skill_id
+      - name: display_name
+        data_tests: [not_null]  # fails if a skill is missing from the seed
+
+  - name: int_job_salaries
+    description: "One row per job_id with a plausible salary. Parses job_salary_raw into currency, period, min/max, a yearly equivalent and a rough USD equivalent. Jobs whose yearly max is under $1k or over $5M USD, or with no USD rate, are dropped."
+    columns:
+      - name: job_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_job_postings_deduped')
+                field: job_id
+      - name: salary_period
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [hour, day, week, month, year]
+      - name: salary_min
+        data_tests: [not_null]
+      - name: salary_currency
+        data_tests: [not_null]
+      - name: salary_yearly_max_usd
+        data_tests: [not_null]

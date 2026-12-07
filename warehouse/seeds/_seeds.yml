@@ -1,0 +1,15 @@
+version: 2
+
+seeds:
+  - name: currency_prefixes
+    description: >
+      Maps the text before the first digit of a salary string (a symbol like £ or a code like SGD)
+      to an ISO currency code. '(none)' marks salaries with no prefix, assumed to be USD.
+      usd_rate is a ROUGH, fixed approximation of USD per 1 unit (not live, no date): fine for
+      ballpark comparisons, not for financial reporting. NULL where the rate is unreliable.
+      Prefixes seen fewer than 8 times in the data (typos like UDS, GDP) are intentionally omitted.
+    columns:
+      - name: prefix
+        data_tests: [unique, not_null]
+      - name: currency_code
+        data_tests: [not_null]

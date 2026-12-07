@@ -1,0 +1,156 @@
+version: 2
+
+models:
+  - name: fct_job_postings
+    description: "One row per job posting (job_id), as of its most recent scrape."
+    semantic_model:
+      enabled: true
+    agg_time_dimension: job_posted_date
+    metrics:
+      - name: job_count
+        label: Job Count
+        description: "Number of distinct job postings. Grouped by month it sums to fewer than the total, because ~0.9% of jobs have no posted date."
+        type: simple
+        agg: count
+        expr: 1
+      - name: median_salary_usd
+        label: Median Yearly Salary (USD)
+        description: "Median of the yearly salary midpoint in approximate USD, over jobs that list a plausible salary (~23% of jobs). Rates are rough, so treat as a ballpark."
+        type: simple
+        agg: median
+        expr: salary_yearly_mid_usd
+      - name: average_salary_usd
+        label: Average Yearly Salary (USD)
+        description: "Mean of the yearly salary midpoint in approximate USD, over jobs that list a plausible salary. Prefer the median: it is less affected by outliers."
+        type: simple
+        agg: average
+        expr: salary_yearly_mid_usd
+      - name: remote_job_count
+        label: Remote Job Count
+        description: "Number of job postings flagged remote (is_remote = true)."
+        type: simple
+        agg: count
+        expr: 1
+        filter: "{{ Dimension('job__is_remote') }} = true"
+    columns:
+      - name: job_id
+        entity: {type: primary, name: job}
+        data_tests: [unique, not_null]
+      - name: job_posted_date
+        granularity: day
+        dimension: {type: time}
+        description: "Approximate posting date. NULL for ~0.9% of jobs (no 'posted' text in the source); left NULL on purpose, not invented."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: company_key
+        entity: {type: foreign, name: company}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_companies')
+                field: company_key
+      - name: is_remote
+        dimension: {type: categorical}
+      - name: job_schedule_type
+        dimension: {type: categorical}
+      - name: job_via
+        dimension: {type: categorical}
+      - name: salary_currency
+        dimension: {type: categorical}
+      - name: salary_yearly_mid_usd
+        description: "Midpoint of the yearly salary range in approximate USD. NULL when no plausible salary."
+
+  - name: dim_companies
+    description: "One row per company, keyed on the normalized (lowercased, trimmed) company name."
+    semantic_model:
+      enabled: true
+    columns:
+      - name: company_key
+        entity: {type: primary, name: company}
+        data_tests: [unique, not_null]
+      - name: company_name
+        dimension: {type: categorical}
+        data_tests: [not_null]
+
+  - name: dim_skills
+    description: "One row per skill, from the skill_categories seed."
+    semantic_model:
+      enabled: true
+    columns:
+      - name: skill_id
+        entity: {type: primary, name: skill}
+        data_tests: [unique, not_null]
+      - name: skill_name
+        dimension: {type: categorical}
+        data_tests: [not_null]
+      - name: category
+        dimension: {type: categorical}
+      - name: subcategory
+        dimension: {type: categorical}
+
+  - name: fct_job_skills
+    description: "One row per (job_id, skill_id): a job requires a skill. Bridge between fct_job_postings and dim_skills."
+    semantic_model:
+      enabled: true
+    agg_time_dimension: job_posted_date
+    primary_entity: job_skill  # the table's own grain: one (job, skill) pair
+    metrics:
+      - name: skill_mentions
+        label: Skill Mentions
+        description: "Number of (job, skill) pairs, i.e. how many jobs list a skill. Each job counts a skill once."
+        type: simple
+        agg: count
+        expr: 1
+      - name: median_salary_by_skill_usd
+        label: Median Yearly Salary by Skill (USD)
+        description: "Median yearly salary midpoint (approximate USD) over jobs that require the skill and list a plausible salary. Each row is a (job, skill) pair, so group by skill to see typical pay per skill. Ballpark only: rates are rough and only ~23% of jobs list pay."
+        type: simple
+        agg: median
+        expr: salary_yearly_mid_usd
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [job_id, skill_id]
+    columns:
+      - name: job_id
+        entity: {type: foreign, name: job}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_job_postings')
+                field: job_id
+      - name: job_posted_date
+        granularity: day
+        dimension: {type: time}
+      - name: salary_yearly_mid_usd
+        description: "Yearly salary midpoint (approx. USD) of the job; NULL when it lists no plausible salary."
+      - name: skill_id
+        entity: {type: foreign, name: skill}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_skills')
+                field: skill_id
+
+  - name: dim_date
+    description: "One row per calendar day (2025-06-01 to 2026-06-30)."
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day
+        data_tests: [unique, not_null]
+
+metrics:
+  - name: remote_job_share
+    label: Remote Job Share
+    description: "Share of job postings flagged remote: remote_job_count / job_count."
+    type: ratio
+    numerator: remote_job_count
+    denominator: job_count

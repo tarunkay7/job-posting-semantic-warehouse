@@ -1,0 +1,11 @@
+[project]
+name = "job-posting-semantic-warehouse"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "dbt-core>=1.12.8",
+    "dbt-duckdb>=1.11.1",
+    "dbt-metricflow>=0.16.0",
+]

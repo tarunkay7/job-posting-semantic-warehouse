@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: raw
+    meta:
+      external_location: "../data/raw/{name}.parquet"
+    tables:
+      - name: raw_job_skills
+      - name: raw_job_postings
+        meta:
+          external_location: "../data/raw/raw_job_postings_*.parquet"
